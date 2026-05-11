@@ -8,17 +8,19 @@
     "require": {
         "php": ">=8.3",
         "ext-curl": "*",
-        "ext-mbstring": "*",
         "ext-json": "*",
-        "symfony/console": "^7.1",
-        "symfony/ai-platform": "^0.2",
+        "ext-mbstring": "*",
         "symfony/ai-agent": "^0.2",
+        "symfony/ai-ollama-platform": "^0.2.0",
+        "symfony/ai-open-ai-platform": "^0.2.0",
+        "symfony/ai-platform": "^0.2",
+        "symfony/console": "^7.1",
         "symfony/dotenv": "^7.1",
         "symfony/filesystem": "^7.1",
         "symfony/finder": "^7.1",
+        "symfony/http-client": "^7.1",
         "symfony/process": "^7.1",
-        "symfony/yaml": "^7.1",
-        "symfony/http-client": "^7.1"
+        "symfony/yaml": "^7.1"
     },
     "require-dev": {
         "phpunit/phpunit": "^11"

@@ -21,11 +21,17 @@ use Sfcode\Tool\ReadTool;
 use Sfcode\Tool\SkillTool;
 use Sfcode\Tool\WriteTool;
 use Symfony\AI\Agent\Toolbox\Toolbox;
-use Symfony\AI\Platform\Bridge\OpenAi\PlatformFactory;
 use Symfony\AI\Platform\PlatformInterface;
 
 /**
  * Conteneur DI manuel et léger.
+ *
+ * Provider sélectionné par la variable d'env SFCODE_PROVIDER :
+ *   - "openai" (par défaut) : nécessite OPENAI_API_KEY
+ *   - "ollama"              : nécessite Ollama lancé en local (par défaut sur http://localhost:11434)
+ *
+ * Le modèle est piloté par SFCODE_MODEL (ex. "gpt-5-mini" pour OpenAI,
+ * "qwen2.5-coder:7b" pour Ollama).
  */
 final class Kernel
 {
@@ -50,10 +56,7 @@ final class Kernel
     private function build(string $id): object
     {
         return match ($id) {
-            PlatformInterface::class => PlatformFactory::create(
-                $_ENV['OPENAI_API_KEY']
-                    ?? throw new \RuntimeException('OPENAI_API_KEY manquante dans .env.local')
-            ),
+            PlatformInterface::class => $this->buildPlatform(),
 
             Renderer::class => new Renderer(),
 
@@ -63,8 +66,8 @@ final class Kernel
             ),
 
             SkillLoader::class => new SkillLoader([
-                (getcwd() ?: '.') . '/.sfcode/skills',                            // project
-                ($_SERVER['HOME'] ?? '~') . '/.sfcode/skills',                    // user
+                (getcwd() ?: '.') . '/.sfcode/skills',
+                ($_SERVER['HOME'] ?? '~') . '/.sfcode/skills',
             ]),
 
             SystemPromptBuilder::class => new SystemPromptBuilder(
@@ -92,7 +95,7 @@ final class Kernel
                 $this->get(PermissionManager::class),
                 $this->get(SystemPromptBuilder::class),
                 $this->get(Renderer::class),
-                $_ENV['SFCODE_MODEL'] ?? 'gpt-5-mini',
+                $_ENV['SFCODE_MODEL'] ?? $this->defaultModel(),
             ),
 
             SlashRegistry::class => new SlashRegistry($this),
@@ -106,5 +109,44 @@ final class Kernel
 
             default => throw new \RuntimeException("Service inconnu dans le kernel : {$id}"),
         };
+    }
+
+    private function provider(): string
+    {
+        return strtolower($_ENV['SFCODE_PROVIDER'] ?? 'openai');
+    }
+
+    private function defaultModel(): string
+    {
+        return $this->provider() === 'ollama'
+            ? 'qwen2.5-coder:7b'
+            : 'gpt-5-mini';
+    }
+
+    private function buildPlatform(): PlatformInterface
+    {
+        if ($this->provider() === 'ollama') {
+            $factory = 'Symfony\\AI\\Platform\\Bridge\\Ollama\\PlatformFactory';
+            if (!class_exists($factory)) {
+                throw new \RuntimeException(
+                    'Bridge Ollama introuvable. Vérifier que symfony/ai-platform expose '
+                    . 'Symfony\\AI\\Platform\\Bridge\\Ollama\\PlatformFactory '
+                    . '(ou installer le package dédié si publié séparément).'
+                );
+            }
+            $url = $_ENV['OLLAMA_URL'] ?? 'http://localhost:11434';
+            /** @var PlatformInterface */
+            return $factory::create($url);
+        }
+
+        $factory = 'Symfony\\AI\\Platform\\Bridge\\OpenAi\\PlatformFactory';
+        if (!class_exists($factory)) {
+            throw new \RuntimeException('Bridge OpenAI introuvable dans symfony/ai-platform.');
+        }
+        $key = $_ENV['OPENAI_API_KEY']
+            ?? throw new \RuntimeException('OPENAI_API_KEY manquante dans .env.local (ou bascule sur SFCODE_PROVIDER=ollama).');
+
+        /** @var PlatformInterface */
+        return $factory::create($key);
     }
 }

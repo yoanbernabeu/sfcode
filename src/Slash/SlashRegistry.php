@@ -87,11 +87,10 @@ final class SlashRegistry
         $perms = $this->kernel->get(PermissionManager::class);
         $toolbox = $this->kernel->get(Toolbox::class);
 
-        foreach ($toolbox->getMap() as $tool) {
-            $name = is_array($tool) ? ($tool['name'] ?? '?') : (string) $tool;
-            $desc = is_array($tool) ? ($tool['description'] ?? '') : '';
+        foreach ($toolbox->getTools() as $tool) {
+            $name = $tool->getName();
             $rule = $perms->rules()[$name] ?? '—';
-            $r->info(sprintf('  %-8s [%s]  %s', $name, $rule, $desc));
+            $r->info(sprintf('  %-8s [%s]  %s', $name, $rule, $tool->getDescription()));
         }
         return true;
     }

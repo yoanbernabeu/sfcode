@@ -31,10 +31,8 @@ final class SystemPromptBuilder
         $cwd = getcwd() ?: '.';
 
         $toolLines = [];
-        foreach ($toolbox->getMap() as $tool) {
-            $name = is_array($tool) ? ($tool['name'] ?? '?') : (string) $tool;
-            $desc = is_array($tool) ? ($tool['description'] ?? '') : '';
-            $toolLines[] = "- {$name} : {$desc}";
+        foreach ($toolbox->getTools() as $tool) {
+            $toolLines[] = "- {$tool->getName()} : {$tool->getDescription()}";
         }
 
         $skillLines = [];
