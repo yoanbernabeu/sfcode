@@ -1,0 +1,9 @@
+/vendor/
+/composer.lock
+.env.local
+.env.local.php
+/.sfcode/sessions/
+.DS_Store
+.idea/
+.vscode/
+*.swp
