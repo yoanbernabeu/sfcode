@@ -12,16 +12,19 @@ use Symfony\AI\Platform\PlatformInterface;
 /**
  * LE cœur de sfcode : la boucle agentique.
  *
- * Pattern universel à tous les agents (Claude Code, Codex, Aider, …) :
+ * Pattern universel à tous les agents :
  *
  *   while (true) {
  *       réponse = LLM(historique, tools)
- *       si réponse contient des tool_calls :
+ *       si tool_calls :
  *           pour chaque appel : exécuter, réinjecter le résultat
  *           continuer la boucle
  *       sinon :
  *           c'est la réponse finale → sortie
  *   }
+ *
+ * À ce stade (chapitre 5) on affiche aussi les appels de tools en gris,
+ * sans pour autant divulguer leur output (sauf erreur).
  */
 final class AgentLoop
 {
@@ -54,10 +57,6 @@ final class AgentLoop
         return ['prompt' => $this->promptTokens, 'completion' => $this->completionTokens];
     }
 
-    /**
-     * Un tour utilisateur : on ajoute son message, puis on tourne tant
-     * que le LLM réclame des outils. Retourne la réponse texte finale.
-     */
     public function turn(MessageHistory $history, string $userInput): string
     {
         $history->append(Message::ofUser($userInput));
@@ -71,7 +70,6 @@ final class AgentLoop
 
             $this->accumulateTokens($result);
 
-            // Cas 1 : le LLM veut appeler des tools.
             $toolCalls = method_exists($result, 'getToolCalls') ? ($result->getToolCalls() ?? []) : [];
 
             if (\count($toolCalls) > 0) {
@@ -81,7 +79,7 @@ final class AgentLoop
                     $name = $call->getName();
                     $args = (array) $call->getArguments();
 
-                    $this->renderer->info("⏵ {$name}(" . $this->summarizeArgs($args) . ')');
+                    $this->renderer->toolCall($name, $this->summarizeArgs($args));
 
                     try {
                         $output = $this->toolbox->execute($name, $args);
@@ -95,7 +93,6 @@ final class AgentLoop
                 continue;
             }
 
-            // Cas 2 : réponse texte finale → on sort.
             $text = (string) $result->getContent();
             $history->append(Message::ofAssistant($text));
             return $text;
@@ -109,7 +106,7 @@ final class AgentLoop
             return '';
         }
         $val = is_scalar($args[$first]) ? (string) $args[$first] : json_encode($args[$first]);
-        return mb_strlen($val) > 40 ? mb_substr($val, 0, 40) . '…' : $val;
+        return mb_strlen($val) > 60 ? mb_substr($val, 0, 60) . '…' : $val;
     }
 
     private function accumulateTokens(mixed $result): void
