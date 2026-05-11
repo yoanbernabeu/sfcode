@@ -49,6 +49,7 @@ final class Kernel
             ChatCommand::class => new ChatCommand(
                 $this->get(PlatformInterface::class),
                 $this->get(Renderer::class),
+                $this->projectDir,
             ),
 
             default => throw new \RuntimeException("Service inconnu dans le kernel : {$id}"),
