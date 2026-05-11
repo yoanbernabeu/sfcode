@@ -44,8 +44,7 @@ final class ChatCommand extends Command
         $this->renderer->attach($io);
         $this->renderer->banner();
 
-        $systemPrompt = file_get_contents($this->projectDir . '/prompts/system.txt');
-        $history = new MessageHistory($systemPrompt);
+        $history = new MessageHistory($this->agent->systemPrompt());
 
         // Mode one-shot.
         if (($prompt = $input->getArgument('prompt')) !== null) {

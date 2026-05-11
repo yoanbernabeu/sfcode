@@ -9,6 +9,7 @@ use Sfcode\Command\ChatCommand;
 use Sfcode\Console\Renderer;
 use Sfcode\Permission\PermissionManager;
 use Sfcode\Permission\PermissionMode;
+use Sfcode\Prompt\SystemPromptBuilder;
 use Sfcode\Tool\BashTool;
 use Sfcode\Tool\EditTool;
 use Sfcode\Tool\GlobTool;
@@ -57,6 +58,10 @@ final class Kernel
                 PermissionMode::Default_,
             ),
 
+            SystemPromptBuilder::class => new SystemPromptBuilder(
+                $this->projectDir . '/prompts/system.txt',
+            ),
+
             Toolbox::class => new Toolbox([
                 new ReadTool(),
                 new WriteTool(),
@@ -70,6 +75,7 @@ final class Kernel
                 $this->get(PlatformInterface::class),
                 $this->get(Toolbox::class),
                 $this->get(PermissionManager::class),
+                $this->get(SystemPromptBuilder::class),
                 $this->get(Renderer::class),
                 $_ENV['SFCODE_MODEL'] ?? 'gpt-5-mini',
             ),

@@ -6,6 +6,7 @@ namespace Sfcode\Agent;
 
 use Sfcode\Console\Renderer;
 use Sfcode\Permission\PermissionManager;
+use Sfcode\Prompt\SystemPromptBuilder;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\PlatformInterface;
@@ -13,9 +14,8 @@ use Symfony\AI\Platform\PlatformInterface;
 /**
  * LE cœur de sfcode : la boucle agentique.
  *
- * Au chapitre 6, on intercale le PermissionManager juste avant d'exécuter
- * chaque tool call : si l'utilisateur refuse, on renvoie au LLM un message
- * d'erreur — il peut alors changer de stratégie.
+ * Au chapitre 7, on délègue la construction du system prompt à SystemPromptBuilder,
+ * qui injecte CWD/date/tools/AGENTS.md dynamiquement.
  */
 final class AgentLoop
 {
@@ -26,9 +26,15 @@ final class AgentLoop
         private readonly PlatformInterface $platform,
         private readonly Toolbox $toolbox,
         private readonly PermissionManager $permissions,
+        private readonly SystemPromptBuilder $systemPromptBuilder,
         private readonly Renderer $renderer,
         private string $model = 'gpt-5-mini',
     ) {
+    }
+
+    public function systemPrompt(): string
+    {
+        return $this->systemPromptBuilder->build($this->toolbox);
     }
 
     public function setModel(string $model): void
