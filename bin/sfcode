@@ -1,0 +1,27 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require __DIR__ . '/../vendor/autoload.php';
+
+use Sfcode\Command\ChatCommand;
+use Sfcode\Kernel;
+use Symfony\Component\Console\Application;
+use Symfony\Component\Dotenv\Dotenv;
+
+$projectDir = dirname(__DIR__);
+
+if (is_file($projectDir . '/.env')) {
+    (new Dotenv())->loadEnv($projectDir . '/.env');
+}
+if (is_file($projectDir . '/.env.local')) {
+    (new Dotenv())->load($projectDir . '/.env.local');
+}
+
+$kernel = new Kernel($projectDir);
+
+$app = new Application('sfcode', '0.1.0');
+$app->add($kernel->get(ChatCommand::class));
+$app->setDefaultCommand('chat', true);
+$app->run();
