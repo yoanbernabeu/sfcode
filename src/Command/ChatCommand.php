@@ -7,6 +7,7 @@ namespace Sfcode\Command;
 use Sfcode\Agent\AgentLoop;
 use Sfcode\Agent\MessageHistory;
 use Sfcode\Console\Renderer;
+use Sfcode\Session\SessionStore;
 use Sfcode\Slash\SlashRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -24,6 +25,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * - `sfcode`          → mode interactif (REPL, /exit pour sortir).
  *
  * Les slash commands `/xxx` sont traitées par SlashRegistry *avant* le LLM.
+ * Chaque tour est persisté dans `.sfcode/sessions/`.
  */
 #[AsCommand(name: 'chat', description: 'Démarre une session sfcode (REPL ou one-shot)')]
 final class ChatCommand extends Command
@@ -31,6 +33,7 @@ final class ChatCommand extends Command
     public function __construct(
         private readonly AgentLoop $agent,
         private readonly SlashRegistry $slash,
+        private readonly SessionStore $sessions,
         private readonly Renderer $renderer,
     ) {
         parent::__construct();
@@ -47,12 +50,16 @@ final class ChatCommand extends Command
         $this->renderer->attach($io);
         $this->renderer->banner();
 
+        $sessionId = date('Ymd-His');
         $history = new MessageHistory($this->agent->systemPrompt());
 
         if (($prompt = $input->getArgument('prompt')) !== null) {
             $this->runTurn($history, $prompt);
+            $this->sessions->save($history, $sessionId);
             return Command::SUCCESS;
         }
+
+        $this->renderer->info("Session : {$sessionId}");
 
         $helper = $this->getHelper('question');
 
@@ -71,10 +78,12 @@ final class ChatCommand extends Command
                 if (!$this->slash->handle($line, $history)) {
                     break;
                 }
+                $this->sessions->save($history, $sessionId);
                 continue;
             }
 
             $this->runTurn($history, $line);
+            $this->sessions->save($history, $sessionId);
         }
 
         $this->renderer->info('À bientôt.');

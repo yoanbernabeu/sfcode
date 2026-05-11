@@ -10,6 +10,7 @@ use Sfcode\Console\Renderer;
 use Sfcode\Permission\PermissionManager;
 use Sfcode\Permission\PermissionMode;
 use Sfcode\Prompt\SystemPromptBuilder;
+use Sfcode\Session\SessionStore;
 use Sfcode\Skill\SkillLoader;
 use Sfcode\Slash\SlashRegistry;
 use Sfcode\Tool\BashTool;
@@ -71,6 +72,10 @@ final class Kernel
                 $this->get(SkillLoader::class),
             ),
 
+            SessionStore::class => new SessionStore(
+                (getcwd() ?: '.') . '/.sfcode/sessions',
+            ),
+
             Toolbox::class => new Toolbox([
                 new ReadTool(),
                 new WriteTool(),
@@ -95,6 +100,7 @@ final class Kernel
             ChatCommand::class => new ChatCommand(
                 $this->get(AgentLoop::class),
                 $this->get(SlashRegistry::class),
+                $this->get(SessionStore::class),
                 $this->get(Renderer::class),
             ),
 
