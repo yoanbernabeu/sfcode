@@ -6,6 +6,7 @@ namespace Sfcode\Agent;
 
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
+use Symfony\AI\Platform\Message\MessageInterface;
 
 /**
  * Wrapper minimal autour d'un MessageBag Symfony AI.
@@ -22,7 +23,7 @@ final class MessageHistory
         $this->bag = new MessageBag(Message::forSystem($systemPrompt));
     }
 
-    public function append(Message $m): void
+    public function append(MessageInterface $m): void
     {
         $this->bag->add($m);
     }

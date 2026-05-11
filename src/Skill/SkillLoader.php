@@ -63,7 +63,17 @@ final class SkillLoader
 
             foreach ($finder as $file) {
                 $skill = $this->parse($file->getPath(), $file->getContents());
-                if ($skill !== null && $this->find($skill->name) === null) {
+                if ($skill === null) {
+                    continue;
+                }
+                $alreadyLoaded = false;
+                foreach ($this->skills as $existing) {
+                    if ($existing->name === $skill->name) {
+                        $alreadyLoaded = true;
+                        break;
+                    }
+                }
+                if (!$alreadyLoaded) {
                     $this->skills[] = $skill;
                 }
             }
