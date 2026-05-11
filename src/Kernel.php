@@ -7,7 +7,12 @@ namespace Sfcode;
 use Sfcode\Agent\AgentLoop;
 use Sfcode\Command\ChatCommand;
 use Sfcode\Console\Renderer;
-use Sfcode\Tool\TimeTool;
+use Sfcode\Tool\BashTool;
+use Sfcode\Tool\EditTool;
+use Sfcode\Tool\GlobTool;
+use Sfcode\Tool\LsTool;
+use Sfcode\Tool\ReadTool;
+use Sfcode\Tool\WriteTool;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Platform\Bridge\OpenAi\PlatformFactory;
 use Symfony\AI\Platform\PlatformInterface;
@@ -45,10 +50,13 @@ final class Kernel
 
             Renderer::class => new Renderer(),
 
-            // Au chapitre 3, on n'a qu'un seul tool factice : TimeTool.
-            // Il disparaîtra au chapitre 4 au profit des 6 vrais tools.
             Toolbox::class => new Toolbox([
-                new TimeTool(),
+                new ReadTool(),
+                new WriteTool(),
+                new EditTool(),
+                new BashTool(),
+                new LsTool(),
+                new GlobTool(),
             ]),
 
             AgentLoop::class => new AgentLoop(
