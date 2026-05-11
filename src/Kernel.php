@@ -7,6 +7,8 @@ namespace Sfcode;
 use Sfcode\Agent\AgentLoop;
 use Sfcode\Command\ChatCommand;
 use Sfcode\Console\Renderer;
+use Sfcode\Permission\PermissionManager;
+use Sfcode\Permission\PermissionMode;
 use Sfcode\Tool\BashTool;
 use Sfcode\Tool\EditTool;
 use Sfcode\Tool\GlobTool;
@@ -50,6 +52,11 @@ final class Kernel
 
             Renderer::class => new Renderer(),
 
+            PermissionManager::class => new PermissionManager(
+                $this->get(Renderer::class),
+                PermissionMode::Default_,
+            ),
+
             Toolbox::class => new Toolbox([
                 new ReadTool(),
                 new WriteTool(),
@@ -62,6 +69,7 @@ final class Kernel
             AgentLoop::class => new AgentLoop(
                 $this->get(PlatformInterface::class),
                 $this->get(Toolbox::class),
+                $this->get(PermissionManager::class),
                 $this->get(Renderer::class),
                 $_ENV['SFCODE_MODEL'] ?? 'gpt-5-mini',
             ),

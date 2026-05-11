@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sfcode\Agent;
 
 use Sfcode\Console\Renderer;
+use Sfcode\Permission\PermissionManager;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\PlatformInterface;
@@ -12,19 +13,9 @@ use Symfony\AI\Platform\PlatformInterface;
 /**
  * LE cœur de sfcode : la boucle agentique.
  *
- * Pattern universel à tous les agents :
- *
- *   while (true) {
- *       réponse = LLM(historique, tools)
- *       si tool_calls :
- *           pour chaque appel : exécuter, réinjecter le résultat
- *           continuer la boucle
- *       sinon :
- *           c'est la réponse finale → sortie
- *   }
- *
- * À ce stade (chapitre 5) on affiche aussi les appels de tools en gris,
- * sans pour autant divulguer leur output (sauf erreur).
+ * Au chapitre 6, on intercale le PermissionManager juste avant d'exécuter
+ * chaque tool call : si l'utilisateur refuse, on renvoie au LLM un message
+ * d'erreur — il peut alors changer de stratégie.
  */
 final class AgentLoop
 {
@@ -34,6 +25,7 @@ final class AgentLoop
     public function __construct(
         private readonly PlatformInterface $platform,
         private readonly Toolbox $toolbox,
+        private readonly PermissionManager $permissions,
         private readonly Renderer $renderer,
         private string $model = 'gpt-5-mini',
     ) {
@@ -80,6 +72,14 @@ final class AgentLoop
                     $args = (array) $call->getArguments();
 
                     $this->renderer->toolCall($name, $this->summarizeArgs($args));
+
+                    if (!$this->permissions->ask($name, $args)) {
+                        $history->append(Message::forToolResult(
+                            $call->getId(),
+                            'Refusé par l\'utilisateur. Ne pas réessayer ce tool sur les mêmes arguments.'
+                        ));
+                        continue;
+                    }
 
                     try {
                         $output = $this->toolbox->execute($name, $args);
