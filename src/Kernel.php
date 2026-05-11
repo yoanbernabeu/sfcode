@@ -4,17 +4,16 @@ declare(strict_types=1);
 
 namespace Sfcode;
 
+use Sfcode\Agent\AgentLoop;
 use Sfcode\Command\ChatCommand;
 use Sfcode\Console\Renderer;
+use Sfcode\Tool\TimeTool;
+use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Platform\Bridge\OpenAi\PlatformFactory;
 use Symfony\AI\Platform\PlatformInterface;
 
 /**
  * Conteneur DI manuel et léger.
- *
- * On évite volontairement Symfony Full pour rester proche du métal :
- * chaque service est instancié à la demande via `get()`. C'est suffisant
- * pour un CLI de cette taille et ça reste très lisible à l'écran.
  */
 final class Kernel
 {
@@ -46,8 +45,21 @@ final class Kernel
 
             Renderer::class => new Renderer(),
 
-            ChatCommand::class => new ChatCommand(
+            // Au chapitre 3, on n'a qu'un seul tool factice : TimeTool.
+            // Il disparaîtra au chapitre 4 au profit des 6 vrais tools.
+            Toolbox::class => new Toolbox([
+                new TimeTool(),
+            ]),
+
+            AgentLoop::class => new AgentLoop(
                 $this->get(PlatformInterface::class),
+                $this->get(Toolbox::class),
+                $this->get(Renderer::class),
+                $_ENV['SFCODE_MODEL'] ?? 'gpt-5-mini',
+            ),
+
+            ChatCommand::class => new ChatCommand(
+                $this->get(AgentLoop::class),
                 $this->get(Renderer::class),
                 $this->projectDir,
             ),
