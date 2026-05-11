@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sfcode\Prompt;
 
+use Sfcode\Skill\SkillLoader;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 
 /**
@@ -11,20 +12,16 @@ use Symfony\AI\Agent\Toolbox\Toolbox;
  *  - charge le template `prompts/system.txt` ;
  *  - injecte CWD, date, OS, liste des tools, liste des skills ;
  *  - inclut le contenu de AGENTS.md (ou CLAUDE.md en fallback) du projet courant.
- *
- * Le builder reste agnostique de la skill loader (paramètre `?iterable $skills`)
- * pour qu'on puisse l'utiliser au chapitre 7 sans avoir encore codé les skills.
  */
 final class SystemPromptBuilder
 {
-    public function __construct(private readonly string $templatePath)
-    {
+    public function __construct(
+        private readonly string $templatePath,
+        private readonly ?SkillLoader $skills = null,
+    ) {
     }
 
-    /**
-     * @param iterable<object{name:string, description:string}>|null $skills
-     */
-    public function build(Toolbox $toolbox, ?iterable $skills = null): string
+    public function build(Toolbox $toolbox): string
     {
         $tpl = file_get_contents($this->templatePath);
         if ($tpl === false) {
@@ -41,7 +38,7 @@ final class SystemPromptBuilder
         }
 
         $skillLines = [];
-        foreach ($skills ?? [] as $s) {
+        foreach (($this->skills?->all() ?? []) as $s) {
             $skillLines[] = "- {$s->name} : {$s->description}";
         }
 

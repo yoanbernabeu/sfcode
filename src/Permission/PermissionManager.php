@@ -25,13 +25,14 @@ final class PermissionManager
      * @var array<string, 'allow'|'ask'|'deny'>
      */
     private array $rules = [
-        'read'  => 'allow',
-        'ls'    => 'allow',
-        'glob'  => 'allow',
-        'skill' => 'allow',
-        'write' => 'ask',
-        'edit'  => 'ask',
-        'bash'  => 'ask',
+        'read'         => 'allow',
+        'ls'           => 'allow',
+        'glob'         => 'allow',
+        'skill'        => 'allow',
+        'current_time' => 'allow',
+        'write'        => 'ask',
+        'edit'         => 'ask',
+        'bash'         => 'ask',
     ];
 
     public function __construct(

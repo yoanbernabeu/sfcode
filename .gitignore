@@ -3,6 +3,7 @@
 .env.local
 .env.local.php
 /.sfcode/sessions/
+# Les skills (.sfcode/skills/) sont commitées exprès — elles font partie du projet.
 .DS_Store
 .idea/
 .vscode/

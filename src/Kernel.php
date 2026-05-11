@@ -10,12 +10,14 @@ use Sfcode\Console\Renderer;
 use Sfcode\Permission\PermissionManager;
 use Sfcode\Permission\PermissionMode;
 use Sfcode\Prompt\SystemPromptBuilder;
+use Sfcode\Skill\SkillLoader;
 use Sfcode\Slash\SlashRegistry;
 use Sfcode\Tool\BashTool;
 use Sfcode\Tool\EditTool;
 use Sfcode\Tool\GlobTool;
 use Sfcode\Tool\LsTool;
 use Sfcode\Tool\ReadTool;
+use Sfcode\Tool\SkillTool;
 use Sfcode\Tool\WriteTool;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Platform\Bridge\OpenAi\PlatformFactory;
@@ -59,8 +61,14 @@ final class Kernel
                 PermissionMode::Default_,
             ),
 
+            SkillLoader::class => new SkillLoader([
+                (getcwd() ?: '.') . '/.sfcode/skills',                            // project
+                ($_SERVER['HOME'] ?? '~') . '/.sfcode/skills',                    // user
+            ]),
+
             SystemPromptBuilder::class => new SystemPromptBuilder(
                 $this->projectDir . '/prompts/system.txt',
+                $this->get(SkillLoader::class),
             ),
 
             Toolbox::class => new Toolbox([
@@ -70,6 +78,7 @@ final class Kernel
                 new BashTool(),
                 new LsTool(),
                 new GlobTool(),
+                new SkillTool($this->get(SkillLoader::class)),
             ]),
 
             AgentLoop::class => new AgentLoop(

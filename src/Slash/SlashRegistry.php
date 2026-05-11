@@ -10,6 +10,7 @@ use Sfcode\Console\Renderer;
 use Sfcode\Kernel;
 use Sfcode\Permission\PermissionManager;
 use Sfcode\Permission\PermissionMode;
+use Sfcode\Skill\SkillLoader;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 
 /**
@@ -149,8 +150,14 @@ TXT);
 
     private function skills(Renderer $r): bool
     {
-        // Branché au chapitre 9 quand le SkillLoader existera vraiment.
-        $r->info('(skills pas encore disponibles — chapitre 9)');
+        $skills = $this->kernel->get(SkillLoader::class)->all();
+        if ($skills === []) {
+            $r->info('(aucune skill chargée)');
+            return true;
+        }
+        foreach ($skills as $s) {
+            $r->info("  {$s->name} — {$s->description}");
+        }
         return true;
     }
 
