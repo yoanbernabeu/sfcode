@@ -7,6 +7,7 @@ namespace Sfcode\Command;
 use Sfcode\Agent\AgentLoop;
 use Sfcode\Agent\MessageHistory;
 use Sfcode\Console\Renderer;
+use Sfcode\Slash\SlashRegistry;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -16,19 +17,21 @@ use Symfony\Component\Console\Question\Question;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Chapitre 5 : on bascule en REPL.
+ * Commande Console principale.
  *
  * Comportement :
  * - `sfcode "prompt"` → mode one-shot (un seul tour, on rend la main).
- * - `sfcode`          → mode interactif (boucle Q/R, /exit pour sortir).
+ * - `sfcode`          → mode interactif (REPL, /exit pour sortir).
+ *
+ * Les slash commands `/xxx` sont traitées par SlashRegistry *avant* le LLM.
  */
 #[AsCommand(name: 'chat', description: 'Démarre une session sfcode (REPL ou one-shot)')]
 final class ChatCommand extends Command
 {
     public function __construct(
         private readonly AgentLoop $agent,
+        private readonly SlashRegistry $slash,
         private readonly Renderer $renderer,
-        private readonly string $projectDir,
     ) {
         parent::__construct();
     }
@@ -46,18 +49,17 @@ final class ChatCommand extends Command
 
         $history = new MessageHistory($this->agent->systemPrompt());
 
-        // Mode one-shot.
         if (($prompt = $input->getArgument('prompt')) !== null) {
             $this->runTurn($history, $prompt);
             return Command::SUCCESS;
         }
 
-        // Mode REPL.
         $helper = $this->getHelper('question');
+
         while (true) {
             $line = $helper->ask($input, $output, new Question("<fg=green>❯</> "));
             if ($line === null) {
-                break; // Ctrl+D
+                break;
             }
 
             $line = trim($line);
@@ -65,8 +67,11 @@ final class ChatCommand extends Command
                 continue;
             }
 
-            if ($line === '/exit' || $line === '/quit') {
-                break;
+            if (str_starts_with($line, '/')) {
+                if (!$this->slash->handle($line, $history)) {
+                    break;
+                }
+                continue;
             }
 
             $this->runTurn($history, $line);

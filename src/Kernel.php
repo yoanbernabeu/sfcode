@@ -10,6 +10,7 @@ use Sfcode\Console\Renderer;
 use Sfcode\Permission\PermissionManager;
 use Sfcode\Permission\PermissionMode;
 use Sfcode\Prompt\SystemPromptBuilder;
+use Sfcode\Slash\SlashRegistry;
 use Sfcode\Tool\BashTool;
 use Sfcode\Tool\EditTool;
 use Sfcode\Tool\GlobTool;
@@ -80,10 +81,12 @@ final class Kernel
                 $_ENV['SFCODE_MODEL'] ?? 'gpt-5-mini',
             ),
 
+            SlashRegistry::class => new SlashRegistry($this),
+
             ChatCommand::class => new ChatCommand(
                 $this->get(AgentLoop::class),
+                $this->get(SlashRegistry::class),
                 $this->get(Renderer::class),
-                $this->projectDir,
             ),
 
             default => throw new \RuntimeException("Service inconnu dans le kernel : {$id}"),
