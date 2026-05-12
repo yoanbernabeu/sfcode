@@ -1,8 +1,7 @@
 # sfcode — SymfonyCode
 
-> Un agent de code CLI à la Claude Code, écrit en PHP avec Symfony AI.
-
-Projet de support pour la vidéo YouTube **« On construit un agent de code en Symfony »** (Yoan Bernabeu, 2026).
+> A Claude Code-style CLI coding agent written in PHP, powered by Symfony AI
+> and the brand-new Symfony TUI component.
 
 ```
             __                _
@@ -12,16 +11,24 @@ Projet de support pour la vidéo YouTube **« On construit un agent de code en S
  |___/_|  \___\___/ \__,_|\___|
 ```
 
-## Fonctionnalités
+## Highlights
 
-- 🔁 **Boucle agentique** propre, codée à la main, sans framework qui masque la magie
-- 🛠️ **6 tools natifs** : `read`, `write`, `edit`, `bash`, `ls`, `glob`
-- 🔐 **Permissions à 3 étages** : règle par tool, mode global, confirmation utilisateur
-- 💬 **REPL interactif** avec slash commands (`/help`, `/clear`, `/auto`, `/cost`, `/init`, `/compact`, `/skills`…)
-- 📚 **Skills compatibles Claude Code** : déposez vos `SKILL.md` dans `.sfcode/skills/`, ça marche
-- 🧠 **System prompt dynamique** : injecte CWD, OS, tools, skills, `AGENTS.md` du projet
-- 💾 **Persistance auto** des sessions dans `.sfcode/sessions/`
-- 🔌 **Multi-provider** via `symfony/ai-platform` (démo OpenAI, fallback Ollama documenté)
+- 🔁 **Agentic loop** hand-rolled and explicit, no framework hiding the magic.
+- 🛠️ **7 built-in tools**: `read`, `write`, `edit`, `bash`, `ls`, `glob`, `skill`.
+- 🖥️ **Full TUI** built on `symfony/tui` (live activity bar, streaming Markdown,
+  modal permission overlays, loader spinner between LLM iterations).
+- 🔐 **Three-layer permissions**: per-tool rule, global mode, modal confirmation.
+- 💬 **Slash commands** inside the prompt: `/help`, `/clear`, `/auto`,
+  `/tools`, `/cost`, `/model`, `/skills`, `/exit`.
+- 📚 **Claude Code-compatible skills**: drop your `SKILL.md` files into
+  `.sfcode/skills/` and they just work.
+- 🧠 **Dynamic system prompt** injecting CWD, OS, tools, skills, and the
+  project's `AGENTS.md` (with `CLAUDE.md` as a fallback).
+- 💾 **Auto session persistence** under `.sfcode/sessions/`.
+- ⚡ **True async HTTP** via `amphp/http-client`, so Ctrl+C is instant and
+  the spinner actually spins while the LLM thinks.
+- 🔌 **Multi-provider** via `symfony/ai-platform` (OpenAI by default, Ollama
+  available via `SFCODE_PROVIDER=ollama`).
 
 ## Quickstart
 
@@ -29,70 +36,60 @@ Projet de support pour la vidéo YouTube **« On construit un agent de code en S
 git clone https://github.com/yoanbernabeu/sfcode
 cd sfcode
 composer install
-cp .env.example .env.local && $EDITOR .env.local   # coller la clé OPENAI_API_KEY
+cp .env.example .env.local && $EDITOR .env.local   # paste OPENAI_API_KEY
 alias sfcode="$PWD/bin/sfcode"
 sfcode
 ```
 
-## Prérequis
+## Requirements
 
-- PHP 8.3+
+- PHP **8.4.1+**
 - Composer 2.x
-- ext-curl, ext-mbstring, ext-json
-- Linux / macOS / WSL2
-- Une clé API OpenAI (~5 $ suffisent largement)
+- ext-ctype, ext-curl, ext-iconv, ext-json, ext-mbstring
+- Linux / macOS / WSL2 (Windows native is not supported because of `stty` and
+  `pcntl` dependencies)
+- An OpenAI API key (or a local Ollama instance via `SFCODE_PROVIDER=ollama`)
+
+## Quality gates
+
+```bash
+composer cs          # php-cs-fixer dry-run
+composer cs-fix      # apply style fixes
+composer phpstan     # phpstan level 8
+composer qa          # cs + phpstan
+```
 
 ## Architecture
 
 ```
-bin/sfcode                 # entrypoint
+bin/sfcode                          # entrypoint
 src/
-├── Kernel.php             # DI manuel léger
-├── Command/ChatCommand    # commande Console (REPL + one-shot)
+├── Kernel.php                      # Symfony 8.1 standard DI kernel
 ├── Agent/
-│   ├── AgentLoop          # LA boucle agentique
-│   └── MessageHistory     # wrapper sur MessageBag Symfony AI
-├── Tool/                  # 6 tools natifs + SkillTool
-├── Permission/            # 3 modes globaux + règles par tool
-├── Slash/SlashRegistry    # 10 méta-commandes /xxx
-├── Skill/                 # loader cascade project > user
-├── Prompt/SystemPromptBuilder  # composition à chaud
-├── Session/SessionStore   # persistance JSON par session
-└── Console/Renderer       # banner, couleurs, streaming
-prompts/system.txt         # template du system prompt
-.sfcode/skills/            # skills (commitées)
+│   ├── AgentLoop                   # the agentic loop (turn + turnStream)
+│   └── MessageHistory              # wrapper over Symfony AI MessageBag
+├── Command/ChatCommand             # `chat` command (TUI entrypoint)
+├── Exception/                      # custom exceptions
+├── Permission/                     # three-mode permission system
+├── Platform/PlatformFactory        # picks OpenAI / Ollama from env
+├── Prompt/SystemPromptBuilder      # runtime system-prompt composer
+├── Session/SessionStore            # JSON session persistence
+├── Skill/                          # cascade project > user skill loader
+├── Tool/                           # built-in tools
+└── Tui/
+    ├── TurnRunner                  # one-turn UI choreography
+    ├── TuiPermissionRequester      # modal overlay for permissions
+    ├── TuiSlashHandler             # slash command dispatcher
+    └── Widget/                     # custom Tui widgets
+prompts/system.txt                  # system prompt template
+.sfcode/skills/                     # bundled skills (committed)
 ```
 
-## Tags par chapitre de la vidéo
+## Out of scope (by design)
 
-Chaque tag `step-XX-...` correspond à un chapitre du tournage — utile pour
-suivre la construction étape par étape :
+MCP, subagents, hooks, OS sandbox, advanced context compaction, cross-session
+memory. These are tracked as future work in [`CHANGELOG.md`](./CHANGELOG.md).
 
-| Tag                          | Chapitre                                |
-| ---------------------------- | --------------------------------------- |
-| `step-00-init`               | 0 — Init du repo                        |
-| `step-01-setup`              | 1 — Setup projet                        |
-| `step-02-first-call`         | 2 — Premier appel LLM (one-shot)        |
-| `step-03-agent-loop`         | 3 — La boucle agentique                 |
-| `step-04-tools`              | 4 — Les 6 tools natifs                  |
-| `step-05-repl`               | 5 — REPL + streaming                    |
-| `step-06-permissions`        | 6 — Permissions à 3 étages              |
-| `step-07-prompt`             | 7 — System prompt dynamique + AGENTS.md |
-| `step-08-slash`              | 8 — Slash commands                      |
-| `step-09-skills`             | 9 — Skills                              |
-| `step-10-final-demo`         | 10 — Sessions + README final            |
-
-Pour rejouer un chapitre :
-
-```bash
-git checkout step-04-tools
-```
-
-## Hors scope (volontairement)
-
-MCP, subagents, hooks, sandbox OS, compaction avancée, memory inter-session.
-Évoqués en outro de la vidéo, à reprendre dans un épisode 2.
-
-## Licence
+## License
 
 [MIT](./LICENSE).

@@ -9,10 +9,10 @@ use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\AI\Platform\Message\MessageInterface;
 
 /**
- * Wrapper minimal autour d'un MessageBag Symfony AI.
+ * Minimal wrapper around a Symfony AI MessageBag.
  *
- * On garde un objet à nous pour pouvoir le sérialiser, le compacter,
- * le reset sans dépendre du contrat interne du MessageBag.
+ * Owning our own type lets us serialize, compact and reset the history
+ * without depending on the internal contract of MessageBag.
  */
 final class MessageHistory
 {

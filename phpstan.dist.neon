@@ -1,0 +1,20 @@
+parameters:
+    level: 8
+    paths:
+        - src
+        - bin/sfcode
+    bootstrapFiles:
+        - vendor/autoload.php
+    excludePaths:
+        - var/*
+        - vendor/*
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # Méthodes appelées par réflexion via KernelTrait
+        -
+            message: '#Method Sfcode\\Kernel::(getBundlesDefinition|configureContainer)\(\) is unused\.#'
+            path: src/Kernel.php
+        # Le shape iterable est imposé par AbstractKernel mais phpstan ne le voit pas
+        -
+            message: '#Method Sfcode\\Kernel::getBundlesDefinition\(\) return type has no value type specified in iterable type array#'
+            path: src/Kernel.php

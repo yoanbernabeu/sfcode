@@ -8,18 +8,18 @@ use Sfcode\Skill\SkillLoader;
 use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
 
 /**
- * Tool d'invocation d'une skill.
+ * Tool used to invoke a skill.
  *
- * Le principe de la progressive disclosure :
- *  - name + description de chaque skill sont injectés dans le system prompt
- *    au boot, donc l'agent « voit » ce qui existe sans payer le coût tokens
- *    du corps complet ;
- *  - quand l'agent décide d'utiliser une skill, il appelle skill(name) et
- *    récupère alors les instructions complètes.
+ * Progressive disclosure pattern:
+ *  - each skill's name + description is injected into the system prompt at
+ *    boot, so the agent "sees" what's available without paying the token cost
+ *    of the full body;
+ *  - when the agent decides to use a skill, it calls skill(name) to fetch the
+ *    complete instructions.
  */
 #[AsTool(
     'skill',
-    'Charge le contenu complet d\'une skill (instructions, contexte, exemples) par son nom. À utiliser avant d\'agir quand une skill semble pertinente pour la tâche en cours.'
+    'Loads the full content of a skill (instructions, context, examples) by name. Call this before acting whenever a skill seems relevant to the current task.'
 )]
 final class SkillTool
 {
@@ -30,10 +30,11 @@ final class SkillTool
     public function __invoke(string $name): string
     {
         $skill = $this->loader->find($name);
-        if ($skill === null) {
+        if (null === $skill) {
             $available = array_map(static fn ($s) => $s->name, $this->loader->all());
-            $hint = $available === [] ? '(aucune skill disponible)' : 'Disponibles : ' . implode(', ', $available);
-            return "ERREUR : skill « {$name} » introuvable. {$hint}";
+            $hint = [] === $available ? '(no skill available)' : 'Available: '.implode(', ', $available);
+
+            return "ERROR: skill \"{$name}\" not found. {$hint}";
         }
 
         return $skill->readBody();

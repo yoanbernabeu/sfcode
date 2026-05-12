@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace Sfcode\Skill;
 
 /**
- * Une skill = un dossier contenant un SKILL.md avec frontmatter YAML.
+ * A skill = a directory containing a SKILL.md file with YAML frontmatter.
  *
- * On garde la structure ultra-simple : nom, description, chemin sur disque.
- * Le contenu complet (instructions) est chargé à la demande via `readBody()`,
- * c'est exactement le principe de « progressive disclosure » : seuls
- * name + description sont injectés dans le system prompt.
+ * The structure is intentionally minimal: name, description, path on disk.
+ * The full body (instructions) is loaded on demand via `readBody()`. This is
+ * the "progressive disclosure" pattern: only name + description are injected
+ * into the system prompt; the body is fetched only when the LLM invokes the
+ * `skill` tool.
  */
 final class Skill
 {
+    /**
+     * @param list<string>|null $allowedTools
+     */
     public function __construct(
         public readonly string $name,
         public readonly string $description,
@@ -24,12 +28,12 @@ final class Skill
 
     public function readBody(): string
     {
-        $content = file_get_contents($this->path . '/SKILL.md');
-        if ($content === false) {
-            return "ERREUR : impossible de lire {$this->path}/SKILL.md";
+        $content = file_get_contents($this->path.'/SKILL.md');
+        if (false === $content) {
+            return "ERROR: unable to read {$this->path}/SKILL.md";
         }
 
-        // Retire le frontmatter avant de retourner le corps.
+        // Strip the YAML frontmatter before returning the body.
         return preg_replace('/^---\n.+?\n---\n+/s', '', $content) ?? $content;
     }
 }

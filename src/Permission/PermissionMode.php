@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Sfcode\Permission;
 
 /**
- * Les trois modes globaux du système de permissions de sfcode.
+ * The three global modes of the sfcode permission system.
  *
- * - Default : les règles par tool définies dans PermissionManager s'appliquent.
- * - Auto    : tout est autorisé sans demander (mode confiance, /auto).
- * - Confirm : tout demande, même les lectures (mode paranoia).
+ * - Default: per-tool rules from PermissionManager apply.
+ * - Auto:    everything is allowed without asking (trust mode, /auto).
+ * - Confirm: everything is asked, even read-only tools (paranoid mode).
  */
 enum PermissionMode: string
 {

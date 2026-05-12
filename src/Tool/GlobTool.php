@@ -9,7 +9,7 @@ use Symfony\Component\Finder\Finder;
 
 #[AsTool(
     'glob',
-    'Trouve des fichiers par motif, récursivement depuis la racine du projet. UN SEUL appel couvre toute l\'arborescence — n\'appelle pas par sous-dossier. Exemples : "*.php" (tous les .php du repo), "**/*.twig", "src/Controller/*.php". Max 200 résultats.'
+    'Finds files matching a pattern, recursively from the project root. A SINGLE call covers the whole tree — do not call once per sub-directory. Examples: "*.php" (every .php in the repo), "**/*.twig", "src/Controller/*.php". Max 200 results.'
 )]
 final class GlobTool
 {
@@ -17,7 +17,7 @@ final class GlobTool
     {
         $base = rtrim($path, '/') ?: '.';
 
-        $finder = (new Finder())
+        $finder = new Finder()
             ->in($base)
             ->files()
             ->name(basename($pattern))
@@ -25,8 +25,8 @@ final class GlobTool
             ->ignoreDotFiles(true)
             ->ignoreVCS(true);
 
-        $dir = trim(dirname($pattern), '.');
-        if ($dir !== '' && $dir !== '/' && $dir !== '\\') {
+        $dir = trim(\dirname($pattern), '.');
+        if ('' !== $dir && '/' !== $dir && '\\' !== $dir) {
             $finder->path($dir);
         }
 
@@ -35,11 +35,11 @@ final class GlobTool
         foreach ($finder as $file) {
             $out[] = $file->getRelativePathname();
             if (++$i >= 200) {
-                $out[] = '… (tronqué à 200)';
+                $out[] = '… (truncated at 200)';
                 break;
             }
         }
 
-        return $out === [] ? '(aucun match)' : implode("\n", $out);
+        return [] === $out ? '(no match)' : implode("\n", $out);
     }
 }

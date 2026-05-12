@@ -4,39 +4,38 @@ declare(strict_types=1);
 
 namespace Sfcode\Permission;
 
-use Sfcode\Console\Renderer;
-
 /**
- * Gère l'autorisation d'exécution de chaque tool call.
+ * Authorizes execution of each tool call.
  *
- * Trois étages :
- *  1. mode global (Default / Auto / Confirm)
- *  2. règle par tool (allow / ask / deny) qui s'applique en mode Default
- *  3. réponse utilisateur à la volée (y / N / a)
+ * Three layers:
+ *  1. Global mode (Default / Auto / Confirm)
+ *  2. Per-tool rule (allow / ask / deny) applied in Default mode
+ *  3. Delegation to a PermissionRequester for the 'ask' case (TUI overlay)
  *
- * Le tout est intercalé dans AgentLoop, juste avant Toolbox::execute().
+ * Called from AgentLoop right before Toolbox::execute().
  */
 final class PermissionManager
 {
+    private ?PermissionRequester $requester = null;
+
     /**
-     * Règles par défaut : on autorise sans demander toutes les lectures,
-     * on demande pour tout ce qui écrit ou exécute du shell.
+     * Default rules: allow read-only tools without asking, prompt for anything
+     * that writes or runs shell commands.
      *
      * @var array<string, 'allow'|'ask'|'deny'>
      */
     private array $rules = [
-        'read'         => 'allow',
-        'ls'           => 'allow',
-        'glob'         => 'allow',
-        'skill'        => 'allow',
+        'read' => 'allow',
+        'ls' => 'allow',
+        'glob' => 'allow',
+        'skill' => 'allow',
         'current_time' => 'allow',
-        'write'        => 'ask',
-        'edit'         => 'ask',
-        'bash'         => 'ask',
+        'write' => 'ask',
+        'edit' => 'ask',
+        'bash' => 'ask',
     ];
 
     public function __construct(
-        private readonly Renderer $renderer,
         private PermissionMode $mode = PermissionMode::Default_,
     ) {
     }
@@ -51,38 +50,51 @@ final class PermissionManager
         $this->mode = $m;
     }
 
+    /**
+     * Injects a requester (typically TuiPermissionRequester).
+     * Without a requester, `ask` tools are denied by default for safety.
+     */
+    public function setRequester(?PermissionRequester $r): void
+    {
+        $this->requester = $r;
+    }
+
     /** @return array<string, string> */
     public function rules(): array
     {
         return $this->rules;
     }
 
+    /**
+     * @param array<string, mixed> $args
+     */
     public function ask(string $tool, array $args): bool
     {
         $rule = match ($this->mode) {
-            PermissionMode::Auto    => 'allow',
+            PermissionMode::Auto => 'allow',
             PermissionMode::Confirm => 'ask',
             PermissionMode::Default_ => $this->rules[$tool] ?? 'ask',
         };
 
-        if ($rule === 'allow') {
+        if ('allow' === $rule) {
             return true;
         }
-        if ($rule === 'deny') {
-            $this->renderer->warn("{$tool} refusé (politique « deny »).");
+        if ('deny' === $rule) {
             return false;
         }
 
-        $preview = json_encode($args, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $this->renderer->warn("Autoriser {$tool}({$preview}) ? [y/N/a]");
+        // Rule = 'ask' → delegate to the requester (UI). Without one, deny for safety.
+        if (null === $this->requester) {
+            return false;
+        }
 
-        $response = strtolower(trim((string) fgets(\STDIN)));
-        if ($response === 'a') {
+        $answer = $this->requester->request($tool, $args);
+        if ('allow_always' === $answer) {
             $this->mode = PermissionMode::Auto;
-            $this->renderer->info('Mode auto activé pour la session.');
+
             return true;
         }
 
-        return $response === 'y';
+        return 'allow' === $answer;
     }
 }

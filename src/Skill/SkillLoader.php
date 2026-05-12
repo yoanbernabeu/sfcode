@@ -8,15 +8,14 @@ use Symfony\Component\Finder\Finder;
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * Charge les skills depuis plusieurs dossiers en cascade.
+ * Loads skills from a cascade of directories.
  *
- * Convention : un SKILL.md par dossier de skill, dans un dossier qui
- * porte le nom de la skill. Frontmatter YAML obligatoire avec `name`
- * et `description`. Format 100 % compatible avec celui de Claude Code,
- * pour que les viewers puissent réutiliser leur bibliothèque existante.
+ * Convention: one SKILL.md per skill directory, with YAML frontmatter exposing
+ * `name` and `description`. The format is fully compatible with Claude Code so
+ * existing skill libraries can be reused as-is.
  *
- * Cascade : un nom de skill rencontré une première fois « gagne »
- * (project > user, l'ordre des chemins fait foi).
+ * Cascade: the first occurrence of a skill name wins (project > user, in the
+ * order paths are provided).
  */
 final class SkillLoader
 {
@@ -35,6 +34,7 @@ final class SkillLoader
         if (!$this->loaded) {
             $this->load();
         }
+
         return $this->skills;
     }
 
@@ -45,6 +45,7 @@ final class SkillLoader
                 return $s;
             }
         }
+
         return null;
     }
 
@@ -55,7 +56,7 @@ final class SkillLoader
                 continue;
             }
 
-            $finder = (new Finder())
+            $finder = new Finder()
                 ->in($dir)
                 ->files()
                 ->name('SKILL.md')
@@ -63,7 +64,7 @@ final class SkillLoader
 
             foreach ($finder as $file) {
                 $skill = $this->parse($file->getPath(), $file->getContents());
-                if ($skill === null) {
+                if (null === $skill) {
                     continue;
                 }
                 $alreadyLoaded = false;
@@ -93,11 +94,16 @@ final class SkillLoader
             return null;
         }
 
+        $allowedTools = null;
+        if (isset($meta['allowed-tools']) && \is_array($meta['allowed-tools'])) {
+            $allowedTools = array_values(array_map(static fn ($t) => (string) $t, $meta['allowed-tools']));
+        }
+
         return new Skill(
             name: (string) $meta['name'],
             description: (string) $meta['description'],
             path: $dir,
-            allowedTools: isset($meta['allowed-tools']) ? (array) $meta['allowed-tools'] : null,
+            allowedTools: $allowedTools,
         );
     }
 }

@@ -3,25 +3,32 @@
 
 declare(strict_types=1);
 
-require __DIR__ . '/../vendor/autoload.php';
-
-use Sfcode\Command\ChatCommand;
 use Sfcode\Kernel;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Dotenv\Dotenv;
 
-$projectDir = dirname(__DIR__);
-
-if (is_file($projectDir . '/.env')) {
-    (new Dotenv())->loadEnv($projectDir . '/.env');
-}
-if (is_file($projectDir . '/.env.local')) {
-    (new Dotenv())->load($projectDir . '/.env.local');
+if (!is_dir(__DIR__.'/../vendor')) {
+    fwrite(\STDERR, "Dependencies are missing. Run 'composer install'.\n");
+    exit(1);
 }
 
-$kernel = new Kernel($projectDir);
+require __DIR__.'/../vendor/autoload.php';
 
-$app = new Application('sfcode', '0.1.0');
-$app->add($kernel->get(ChatCommand::class));
-$app->setDefaultCommand('chat', true);
+$projectDir = \dirname(__DIR__);
+
+if (is_file($projectDir.'/.env')) {
+    new Dotenv()->loadEnv($projectDir.'/.env');
+}
+if (is_file($projectDir.'/.env.local')) {
+    new Dotenv()->load($projectDir.'/.env.local');
+}
+
+$env = $_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'prod';
+$debug = (bool) ($_SERVER['APP_DEBUG'] ?? $_ENV['APP_DEBUG'] ?? false);
+
+$kernel = new Kernel($env, $debug);
+$kernel->boot();
+
+$app = new Application('sfcode', '0.1.0', $kernel->getContainer());
+$app->setDefaultCommand('chat');
 $app->run();

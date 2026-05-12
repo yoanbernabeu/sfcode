@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Sfcode;
 
 use Sfcode\Agent\AgentLoop;
-use Sfcode\Command\ChatCommand;
-use Sfcode\Console\Renderer;
 use Sfcode\Permission\PermissionManager;
 use Sfcode\Permission\PermissionMode;
+use Sfcode\Platform\PlatformFactory;
 use Sfcode\Prompt\SystemPromptBuilder;
 use Sfcode\Session\SessionStore;
 use Sfcode\Skill\SkillLoader;
-use Sfcode\Slash\SlashRegistry;
 use Sfcode\Tool\BashTool;
 use Sfcode\Tool\EditTool;
 use Sfcode\Tool\GlobTool;
@@ -22,131 +20,96 @@ use Sfcode\Tool\SkillTool;
 use Sfcode\Tool\WriteTool;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Platform\PlatformInterface;
+use Symfony\Component\Console\ConsoleBundle;
+use Symfony\Component\DependencyInjection\Kernel\AbstractKernel;
+use Symfony\Component\DependencyInjection\Kernel\KernelTrait;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
- * Conteneur DI manuel et léger.
+ * Standard Symfony 8.1 DI kernel.
  *
- * Provider sélectionné par la variable d'env SFCODE_PROVIDER :
- *   - "openai" (par défaut) : nécessite OPENAI_API_KEY
- *   - "ollama"              : nécessite Ollama lancé en local (par défaut sur http://localhost:11434)
- *
- * Le modèle est piloté par SFCODE_MODEL (ex. "gpt-5-mini" pour OpenAI,
- * "qwen2.5-coder:7b" pour Ollama).
+ * - ConsoleBundle: auto-registers #[AsCommand] services and wires Toolbox via DI.
+ * - autowire + autoconfigure globally for the whole Sfcode\ namespace.
+ * - Special cases (factories, dynamic args) declared explicitly below.
  */
-final class Kernel
+final class Kernel extends AbstractKernel
 {
-    /** @var array<class-string, object> */
-    private array $services = [];
+    use KernelTrait;
 
-    public function __construct(public readonly string $projectDir)
+    private function getBundlesDefinition(): array
     {
+        return [
+            ConsoleBundle::class => ['all' => true],
+        ];
     }
 
-    /**
-     * @template T of object
-     * @param class-string<T> $id
-     * @return T
-     */
-    public function get(string $id): object
+    private function configureContainer(ContainerConfigurator $container): void
     {
-        /** @var T */
-        return $this->services[$id] ??= $this->build($id);
-    }
+        $services = $container->services()
+            ->defaults()
+            ->autowire()
+            ->autoconfigure();
 
-    private function build(string $id): object
-    {
-        return match ($id) {
-            PlatformInterface::class => $this->buildPlatform(),
+        // Auto-load everything under Sfcode\ — exclude what isn't a service.
+        $services->load('Sfcode\\', __DIR__.'/')
+            ->exclude([
+                __DIR__.'/Kernel.php',
+                __DIR__.'/Agent/MessageHistory.php',           // instantiated per turn
+                __DIR__.'/Permission/PermissionMode.php',      // enum
+                __DIR__.'/Permission/PermissionRequester.php', // interface
+                __DIR__.'/Skill/Skill.php',                    // value object
+                __DIR__.'/Tui/Widget',                         // widgets instantiated on demand
+                __DIR__.'/Tui/TuiPermissionRequester.php',     // instantiated by ChatCommand with runtime deps
+                __DIR__.'/Tui/TuiSlashHandler.php',            // idem
+                __DIR__.'/Tui/TurnRunner.php',                 // idem
+            ]);
 
-            Renderer::class => new Renderer(),
-
-            PermissionManager::class => new PermissionManager(
-                $this->get(Renderer::class),
-                PermissionMode::Default_,
-            ),
-
-            SkillLoader::class => new SkillLoader([
-                (getcwd() ?: '.') . '/.sfcode/skills',
-                ($_SERVER['HOME'] ?? '~') . '/.sfcode/skills',
-            ]),
-
-            SystemPromptBuilder::class => new SystemPromptBuilder(
-                $this->projectDir . '/prompts/system.txt',
-                $this->get(SkillLoader::class),
-            ),
-
-            SessionStore::class => new SessionStore(
-                (getcwd() ?: '.') . '/.sfcode/sessions',
-            ),
-
-            Toolbox::class => new Toolbox([
-                new ReadTool(),
-                new WriteTool(),
-                new EditTool(),
-                new BashTool(),
-                new LsTool(),
-                new GlobTool(),
-                new SkillTool($this->get(SkillLoader::class)),
-            ]),
-
-            AgentLoop::class => new AgentLoop(
-                $this->get(PlatformInterface::class),
-                $this->get(Toolbox::class),
-                $this->get(PermissionManager::class),
-                $this->get(SystemPromptBuilder::class),
-                $this->get(Renderer::class),
-                $_ENV['SFCODE_MODEL'] ?? $this->defaultModel(),
-            ),
-
-            SlashRegistry::class => new SlashRegistry($this),
-
-            ChatCommand::class => new ChatCommand(
-                $this->get(AgentLoop::class),
-                $this->get(SlashRegistry::class),
-                $this->get(SessionStore::class),
-                $this->get(Renderer::class),
-            ),
-
-            default => throw new \RuntimeException("Service inconnu dans le kernel : {$id}"),
-        };
-    }
-
-    private function provider(): string
-    {
-        return strtolower($_ENV['SFCODE_PROVIDER'] ?? 'openai');
-    }
-
-    private function defaultModel(): string
-    {
-        return $this->provider() === 'ollama'
-            ? 'qwen2.5-coder:7b'
-            : 'gpt-5-mini';
-    }
-
-    private function buildPlatform(): PlatformInterface
-    {
-        if ($this->provider() === 'ollama') {
-            $factory = 'Symfony\\AI\\Platform\\Bridge\\Ollama\\PlatformFactory';
-            if (!class_exists($factory)) {
-                throw new \RuntimeException(
-                    'Bridge Ollama introuvable. Vérifier que symfony/ai-platform expose '
-                    . 'Symfony\\AI\\Platform\\Bridge\\Ollama\\PlatformFactory '
-                    . '(ou installer le package dédié si publié séparément).'
-                );
-            }
-            $url = $_ENV['OLLAMA_URL'] ?? 'http://localhost:11434';
-            /** @var PlatformInterface */
-            return $factory::create($url);
+        // Tools: tagged so Toolbox can collect them.
+        foreach ([ReadTool::class, WriteTool::class, EditTool::class, BashTool::class, LsTool::class, GlobTool::class, SkillTool::class] as $tool) {
+            $services->set($tool)->tag('sfcode.tool');
         }
 
-        $factory = 'Symfony\\AI\\Platform\\Bridge\\OpenAi\\PlatformFactory';
-        if (!class_exists($factory)) {
-            throw new \RuntimeException('Bridge OpenAI introuvable dans symfony/ai-platform.');
-        }
-        $key = $_ENV['OPENAI_API_KEY']
-            ?? throw new \RuntimeException('OPENAI_API_KEY manquante dans .env.local (ou bascule sur SFCODE_PROVIDER=ollama).');
+        // Toolbox receives the iterable of tagged tools.
+        $services->set(Toolbox::class)
+            ->args([tagged_iterator('sfcode.tool')]);
 
-        /** @var PlatformInterface */
-        return $factory::create($key);
+        // PlatformInterface via factory (OpenAI/Ollama, picked by SFCODE_PROVIDER).
+        $services->set(PlatformInterface::class)
+            ->factory([service(PlatformFactory::class), 'create']);
+
+        // PermissionManager: initial mode Default_.
+        $services->set(PermissionManager::class)
+            ->args([PermissionMode::Default_]);
+
+        // SkillLoader: cascade project (cwd) > user (HOME).
+        $services->set(SkillLoader::class)
+            ->args([[
+                (getcwd() ?: '.').'/.sfcode/skills',
+                ($_SERVER['HOME'] ?? '~').'/.sfcode/skills',
+            ]]);
+
+        // SessionStore: .sfcode/sessions/ in the current working directory.
+        $services->set(SessionStore::class)
+            ->args([(getcwd() ?: '.').'/.sfcode/sessions']);
+
+        // SystemPromptBuilder: template path.
+        $services->set(SystemPromptBuilder::class)
+            ->args([
+                $this->getProjectDir().'/prompts/system.txt',
+                service(SkillLoader::class),
+            ]);
+
+        // AgentLoop: model name resolved from SFCODE_MODEL (default depends on provider).
+        $services->set(AgentLoop::class)
+            ->args([
+                service(PlatformInterface::class),
+                service(Toolbox::class),
+                service(PermissionManager::class),
+                service(SystemPromptBuilder::class),
+                PlatformFactory::modelFromEnv(),
+            ]);
     }
 }

@@ -1,5 +1,12 @@
 /vendor/
 /composer.lock
+/var/
+/.phpunit.cache/
+/.php-cs-fixer.cache
+/.phpstan-cache/
+# Local-only scratch dirs and authoring notes (not part of the OSS release)
+/test-demo/
+/support.md
 .env.local
 .env.local.php
 /.sfcode/sessions/

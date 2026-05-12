@@ -6,8 +6,9 @@ namespace Sfcode\Tool;
 
 use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
 use Symfony\Component\Process\Process;
+use Throwable;
 
-#[AsTool('bash', 'Exécute une commande shell dans le répertoire courant. Timeout 60 secondes par défaut.')]
+#[AsTool('bash', 'Runs a shell command in the current working directory. 60 seconds timeout by default.')]
 final class BashTool
 {
     public function __invoke(string $command, int $timeout = 60): string
@@ -20,20 +21,20 @@ final class BashTool
 
         try {
             $process->run();
-        } catch (\Throwable $e) {
-            return 'ERREUR : ' . $e->getMessage();
+        } catch (Throwable $e) {
+            return 'ERROR: '.$e->getMessage();
         }
 
         $stdout = trim($process->getOutput());
         $stderr = trim($process->getErrorOutput());
         $code = $process->getExitCode();
 
-        $parts = ["exit_code : {$code}"];
-        if ($stdout !== '') {
-            $parts[] = "stdout :\n{$stdout}";
+        $parts = ["exit_code: {$code}"];
+        if ('' !== $stdout) {
+            $parts[] = "stdout:\n{$stdout}";
         }
-        if ($stderr !== '') {
-            $parts[] = "stderr :\n{$stderr}";
+        if ('' !== $stderr) {
+            $parts[] = "stderr:\n{$stderr}";
         }
 
         return implode("\n", $parts);
