@@ -34,6 +34,12 @@ use Symfony\AI\Platform\Result\ToolCallResult;
  */
 final class AgentLoop
 {
+    /**
+     * Plafond d'itérations de la boucle agentique pour un turn donné.
+     * Garde-fou contre la divergence (LLM qui boucle sans converger).
+     */
+    private const MAX_ITERATIONS = 30;
+
     private readonly ToolResultConverter $toolResultConverter;
     private int $promptTokens = 0;
     private int $completionTokens = 0;
@@ -76,7 +82,23 @@ final class AgentLoop
     {
         $history->append(Message::ofUser($userInput));
 
+        // Cache de déduplication intra-turn : (tool_name + args sérialisés) → résultat.
+        // Si le LLM rappelle le même tool avec les mêmes args dans le même turn,
+        // on lui resert le résultat avec un hint plutôt que de re-exécuter.
+        $toolCache = [];
+        $iteration = 0;
+
         while (true) {
+            if (++$iteration > self::MAX_ITERATIONS) {
+                $msg = sprintf(
+                    'Boucle interrompue : %d itérations atteintes sans réponse finale. L\'agent diverge.',
+                    self::MAX_ITERATIONS,
+                );
+                $this->renderer->error($msg);
+                $history->append(Message::ofAssistant($msg));
+                return $msg;
+            }
+
             $deferred = $this->platform->invoke(
                 $this->model,
                 $history->bag(),
@@ -98,6 +120,18 @@ final class AgentLoop
                         $this->summarizeArgs($toolCall->getArguments()),
                     );
 
+                    $cacheKey = $toolCall->getName() . ':' . json_encode(
+                        $toolCall->getArguments(),
+                        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+                    );
+                    if (isset($toolCache[$cacheKey])) {
+                        $history->append(Message::ofToolCall(
+                            $toolCall,
+                            "[déjà appelé dans ce turn, résultat identique]\n" . $toolCache[$cacheKey],
+                        ));
+                        continue;
+                    }
+
                     if (!$this->permissions->ask($toolCall->getName(), $toolCall->getArguments())) {
                         $history->append(Message::ofToolCall(
                             $toolCall,
@@ -109,6 +143,7 @@ final class AgentLoop
                     try {
                         $toolResult = $this->toolbox->execute($toolCall);
                         $content = $this->toolResultConverter->convert($toolResult) ?? '';
+                        $toolCache[$cacheKey] = $content;
                         $history->append(Message::ofToolCall($toolCall, $content));
                     } catch (ToolExecutionExceptionInterface $e) {
                         $message = $e->getMessage();

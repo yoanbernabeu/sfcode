@@ -63,9 +63,10 @@ export OPENAI_API_KEY="sk-..."   # à mettre dans .env.local pendant la vidéo
 | 8 | Slash commands | 15 min |
 | 9 | Skills | 15 min |
 | 10 | Démo finale sur Symfony Demo | 10 min |
-| 11 | Outro (MCP, suite, abonnement) | 5 min |
+| 11 | Renforcer le harness | 10 min |
+| 12 | Outro (MCP, suite, abonnement) | 5 min |
 
-Total ~145 min → 2h avec montage.
+Total ~155 min → 2h avec montage.
 
 ---
 
@@ -1586,7 +1587,158 @@ Trois demandes courtes à enchaîner dans la même session :
 
 ---
 
-## Chapitre 11 — Outro (5 min)
+## Chapitre 11 — Renforcer le harness (10 min)
+
+### Pourquoi ce chapitre
+
+À la fin de la démo précédente, l'agent fait son job mais on observe un comportement typique d'un harness minimaliste : il **spam le tool `glob`** par sous-dossier alors qu'un seul appel récursif suffit. C'est le bon moment pour montrer ce qui distingue un *vrai* harness d'un simple `while(true) { LLM($history) }` : **les garde-fous structurels**.
+
+On ajoute trois renforcements, du plus soft au plus dur :
+
+1. **Description du tool plus précise** — la doc du tool est lue à chaque turn par le LLM.
+2. **Déduplication intra-turn** — si le LLM rappelle le même tool avec les mêmes arguments dans le même turn, on lui resert le cache au lieu de re-exécuter.
+3. **Plafond d'itérations** — safety net contre la divergence : si la boucle dépasse N itérations sans converger, on stoppe.
+
+### 11.1 Description du `glob` plus précise
+
+`src/Tool/GlobTool.php` — remplace l'attribut `#[AsTool]` :
+
+```php
+#[AsTool(
+    'glob',
+    'Trouve des fichiers par motif, récursivement depuis la racine du projet. UN SEUL appel couvre toute l\'arborescence — n\'appelle pas par sous-dossier. Exemples : "*.php" (tous les .php du repo), "**/*.twig", "src/Controller/*.php". Max 200 résultats.'
+)]
+```
+
+**À dire à l'oral** : la description d'un tool est envoyée au LLM **à chaque turn**, contrairement aux exemples du system prompt qui se diluent dans le contexte. Mettre les règles importantes sur l'usage d'un tool **dans sa description** est le levier le plus efficace.
+
+### 11.2 Déduplication intra-turn dans `AgentLoop`
+
+Dans `src/Agent/AgentLoop.php`, modifier `turn()` :
+
+```php
+public function turn(MessageHistory $history, string $userInput): string
+{
+    $history->append(Message::ofUser($userInput));
+
+    // Cache de déduplication intra-turn : (tool_name + args sérialisés) → résultat.
+    $toolCache = [];
+    $iteration = 0;
+
+    while (true) {
+        if (++$iteration > self::MAX_ITERATIONS) {
+            $msg = sprintf(
+                'Boucle interrompue : %d itérations atteintes sans réponse finale. L\'agent diverge.',
+                self::MAX_ITERATIONS,
+            );
+            $this->renderer->error($msg);
+            $history->append(Message::ofAssistant($msg));
+            return $msg;
+        }
+
+        $deferred = $this->platform->invoke(
+            $this->model,
+            $history->bag(),
+            ['tools' => $this->toolbox->getTools()],
+        );
+
+        $this->accumulateTokens($deferred);
+        $result = $deferred->getResult();
+
+        if ($result instanceof ToolCallResult) {
+            $toolCalls = $result->getContent();
+            $history->append(Message::ofAssistant(toolCalls: $toolCalls));
+
+            foreach ($toolCalls as $toolCall) {
+                $this->renderer->toolCall(
+                    $toolCall->getName(),
+                    $this->summarizeArgs($toolCall->getArguments()),
+                );
+
+                $cacheKey = $toolCall->getName() . ':' . json_encode(
+                    $toolCall->getArguments(),
+                    JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+                );
+                if (isset($toolCache[$cacheKey])) {
+                    $history->append(Message::ofToolCall(
+                        $toolCall,
+                        "[déjà appelé dans ce turn, résultat identique]\n" . $toolCache[$cacheKey],
+                    ));
+                    continue;
+                }
+
+                if (!$this->permissions->ask($toolCall->getName(), $toolCall->getArguments())) {
+                    $history->append(Message::ofToolCall(
+                        $toolCall,
+                        'Refusé par l\'utilisateur. Ne pas réessayer ce tool sur les mêmes arguments.',
+                    ));
+                    continue;
+                }
+
+                try {
+                    $toolResult = $this->toolbox->execute($toolCall);
+                    $content = $this->toolResultConverter->convert($toolResult) ?? '';
+                    $toolCache[$cacheKey] = $content;
+                    $history->append(Message::ofToolCall($toolCall, $content));
+                } catch (ToolExecutionExceptionInterface $e) {
+                    $message = $e->getMessage();
+                    $this->renderer->error("{$toolCall->getName()} : {$message}");
+                    $history->append(Message::ofToolCall($toolCall, "ERREUR : {$message}"));
+                } catch (\Throwable $e) {
+                    $this->renderer->error("{$toolCall->getName()} : " . $e->getMessage());
+                    $history->append(Message::ofToolCall($toolCall, 'ERREUR : ' . $e->getMessage()));
+                }
+            }
+
+            continue;
+        }
+
+        $text = (string) $result->getContent();
+        $history->append(Message::ofAssistant($text));
+        return $text;
+    }
+}
+```
+
+**À dire à l'oral** :
+- La clé de cache `tool_name + json(args)` rend la dédup déterministe et indépendante de l'ordre des clés tant qu'on n'a pas d'objets imbriqués chelous (PHP préserve l'ordre d'insertion dans `json_encode`).
+- Le hint `[déjà appelé dans ce turn, résultat identique]` est important : sans ça le LLM ne comprend pas pourquoi il revoit le même résultat et risque de reboucler.
+- Le cache est **par turn**, pas global : on veut que l'agent puisse re-lire un fichier qu'il vient de modifier dans un turn ultérieur.
+
+### 11.3 Plafond d'itérations
+
+Ajouter la constante en haut de la classe `AgentLoop` :
+
+```php
+private const MAX_ITERATIONS = 30;
+```
+
+Le test `if (++$iteration > self::MAX_ITERATIONS)` est déjà câblé dans le snippet du 11.2.
+
+**À dire à l'oral** :
+- 30 = ordre de grandeur empirique. Claude Code est bien plus élevé (centaines) parce qu'il a des modèles plus longs à converger et des tâches plus complexes.
+- C'est un **safety net**, pas une optimisation : en pratique avec gpt-5-mini sur des tâches normales on tape rarement plus de 10-15 itérations.
+
+### 11.4 Vérifier l'effet
+
+```bash
+php bin/sfcode "Liste les fichiers PHP dans src/"
+```
+
+Avant : 10 appels à `glob` + 10 appels à `ls`. Après : un `glob("**/*.php")` unique, l'agent répond directement.
+
+> ✅ Tag git : `step-11-harness-hardening`
+
+### 11.5 Pour aller plus loin (à mentionner, pas à coder)
+
+- **Compression de l'historique** : si on dépasse N tokens, résumer les outputs de tool les plus anciens avec un mini-LLM.
+- **Pondération des tools** : injecter dans le system prompt des hints `Préfère X à Y quand Z`.
+- **Tool dependencies** : déclarer que `read` sur un fichier rend `glob`/`ls` redondants sur ce même fichier.
+- **Détection de patterns adversariaux** : si N appels identiques en moins de X secondes, on coupe.
+
+---
+
+## Chapitre 12 — Outro (5 min)
 
 Points à couvrir à l'oral :
 

@@ -9,7 +9,7 @@ use Symfony\Component\Finder\Finder;
 
 #[AsTool(
     'glob',
-    'Trouve des fichiers par motif. Exemples : "*.php", "**/*.twig", "src/Controller/*.php". Max 200 résultats.'
+    'Trouve des fichiers par motif, récursivement depuis la racine du projet. UN SEUL appel couvre toute l\'arborescence — n\'appelle pas par sous-dossier. Exemples : "*.php" (tous les .php du repo), "**/*.twig", "src/Controller/*.php". Max 200 résultats.'
 )]
 final class GlobTool
 {
