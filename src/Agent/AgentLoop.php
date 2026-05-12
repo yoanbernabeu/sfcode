@@ -159,10 +159,37 @@ final class AgentLoop
             }
 
             // Cas 2 : réponse texte finale.
-            $text = (string) $result->getContent();
+            $text = $this->stringifyContent($result->getContent());
             $history->append(Message::ofAssistant($text));
             return $text;
         }
+    }
+
+    /**
+     * Stringify le content d'un Result. Selon le provider et le type de
+     * réponse, on peut recevoir une string, un array de parts, ou un objet
+     * stringifiable. Le cast brut (string) sur un array donne "Array"
+     * avec un warning : on aplatit proprement.
+     */
+    private function stringifyContent(mixed $content): string
+    {
+        if (is_string($content)) {
+            return $content;
+        }
+        if (is_array($content)) {
+            $parts = [];
+            foreach ($content as $part) {
+                $parts[] = $this->stringifyContent($part);
+            }
+            return implode("\n", array_filter($parts, static fn (string $p): bool => $p !== ''));
+        }
+        if (is_object($content) && method_exists($content, '__toString')) {
+            return (string) $content;
+        }
+        if (is_scalar($content) || $content === null) {
+            return (string) $content;
+        }
+        return (string) json_encode($content, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**
